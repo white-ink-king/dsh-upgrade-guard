@@ -1,0 +1,32 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static:
+    name: static + packaging (no DSH needed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Syntax check
+        run: |
+          for file in index.js compat.js targets.js client.js test/static.js test/pack.js; do
+            node --check "$file"
+          done
+
+      - name: Repository checks
+        run: node test/static.js
+
+      - name: Packaging checks
+        run: node test/pack.js
+
+  # The remaining suites need a real DSH installation: parity imports the
+  # installed app-boot, logic reads a real profile. They run locally with
+  # `.\test\run-tests.ps1` and are documented in CONTRIBUTING.md.

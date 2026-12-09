@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Compatibility guard",
+    "description": "Pre-flight the installed plugins against a DSH version before updating; conflicting third-party plugins are switched off first, and the app re-checks and restores the compatible ones after the update.",
+    "detail": "docs/DETAIL.md"
+  }
+}

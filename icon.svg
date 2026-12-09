@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Compatibility guard">
+  <path d="M32 4 8 13v18c0 14.3 9.7 24.9 24 29 14.3-4.1 24-14.7 24-29V13L32 4Z" fill="#4176E6"/>
+  <path d="M21.5 32.5 28.5 39.5 43 25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

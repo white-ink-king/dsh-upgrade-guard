@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[semantic versioning](https://semver.org/).
+
+## [0.1.0] — 2026-12-07
+
+First public release.
+
+### Added
+
+- Pre-flight verdicts for every bundle a DSH profile selects, judged with the
+  same rules the runtime applies before importing a plugin: `engines.dsh` wins,
+  otherwise every `@deepseek-ai/dsh*` peer range must match, prereleases are
+  compared, and an undeclared plugin is reported as unknown instead of assumed
+  compatible.
+- Target version input with a "read update feed" helper that locates the desktop
+  `app-update.yml`, derives the feed URL, and offers candidates from the feed and
+  the npm dist-tags. Manual input always wins.
+- Quarantine: conflicting third-party bundles are switched off through
+  `pluginManager.setBundleEnabled`, recorded in `upgrade-guard.state.json`, and
+  restored on demand. Bundles shipped inside the DSH installation and the guard
+  itself are never switched off.
+- Post-update re-check: about 2.5 s after boot the guard compares the recorded
+  runtime version with the current one, restores quarantined bundles the new
+  version accepts, and leaves the rest off with a notice.
+- Plugins page tab with a result table, a "to review" count for plugins that
+  declare no DSH requirement, a quarantine history, and a notice timeline.
+- Live snapshot: the guard re-reads the profile on every request, the tab polls
+  every five seconds while visible, and packages installed after the guard
+  started are announced as new. The verdict table is not part of that snapshot:
+  it appears only after someone presses 预检, and the card then names the target
+  it was computed for.
+- Built-in copy of semver 7.8.6 (ISC) so the plugin resolves its dependency even
+  when it is installed from a linked local directory.
+- Self-tests: parity against the installed `app-boot`, a fixture-driven logic
+  test, a client registration test, a smoke test, and repository-level static
+  checks.
+
+### Security
+
+- All routes are registered on the authenticated connection service; the guard
+  never writes profile files itself.
+- Mutating routes cap a request at 200 unique names.
+- Outbound requests are limited to an https host allow-list
+  (`download.deepseek.com`, `registry.npmjs.org`, plus anything listed in
+  `DSH_UPGRADE_GUARD_FEED_HOSTS`).
+- State is re-read before each mutation so two DSH windows cannot silently drop
+  each other's quarantine records.

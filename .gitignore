@@ -1,0 +1,18 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.tgz
+
+# Local DSH state and scratch space
+_tmp/
+.tmp/
+_probe/
+*.log
+*.err.txt
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
