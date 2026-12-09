@@ -1,5 +1,7 @@
 # dsh-upgrade-guard
 
+[![checks](https://github.com/white-ink-king/dsh-upgrade-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/white-ink-king/dsh-upgrade-guard/actions/workflows/ci.yml)
+
 DSH 升级前的插件兼容性预检与隔离。
 
 DSH 每次升级都会重新检查已装插件是否接受新版本，检查不通过的第三方插件会让应用起不来。兼容性守卫把这个检查提前：在更新**之前**看清哪些插件会被新版本拒绝，把有冲突的第三方插件先关掉；升级完成后打开应用，它会自动复查并恢复已经兼容的插件。

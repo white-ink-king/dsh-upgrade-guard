@@ -37,6 +37,7 @@
 ## 发布
 
 1. `package.json` 更新版本号，`CHANGELOG.md` 把 Unreleased 改成 `## [x.y.z] — YYYY-MM-DD`。
-2. `node test/static.js && .\test\run-tests.ps1` 全绿。
-3. `npm pack --dry-run --json` 确认包里没有 `test/`、`.github/`、`_tmp/`。
-4. 打 tag 并推送；仓库的 `repository` / `homepage` / `bugs` 字段要指向真实地址再发布。
+2. `node test/static.js && node test/pack.js` 全绿；本机再跑 `.\test\run-tests.ps1`（需要真装 DSH）。
+3. `npm pack --dry-run --json` 确认包里没有 `test/`、`.github/`、`_tmp/`、`artifacts/`。
+4. 提交，打 tag `vX.Y.Z` 并推送。`.github/workflows/release.yml` 会核对 tag 与 `package.json` 一致，然后在 CI 里 `npm publish --provenance`——不要在本地直接 publish，CI 发布才有可追溯的 provenance 声明。
+5. 该工作流需要仓库 secret `NPM_TOKEN`（npm 的 Automation token，权限仅 publish）。
