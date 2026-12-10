@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows
   links the install-side path to the real runtime under
   `%USERPROFILE%\.dsh\dsh-runtimes`.
 
+### Changed
+
+- `test/logic.js` runs on plain node without a DSH installation: `DSH_PROFILE_DIR`
+  is optional and the fixture falls back to a bare profile, so the suite no longer
+  depends on the machine it runs on. `test/client.js` already did. CI now runs both
+  on every push, and `test/run-tests.ps1` only insists on a profile when one is
+  explicitly named.
+
 ## [0.1.0] — 2026-12-07
 
 First public release.

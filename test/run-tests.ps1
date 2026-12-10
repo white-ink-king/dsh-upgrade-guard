@@ -34,11 +34,16 @@ if (-not $env:DSH_INSTALL_DIR) {
   $env:DSH_INSTALL_DIR = $candidates | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'package.json') } | Select-Object -First 1
   if (-not $env:DSH_INSTALL_DIR) { $env:DSH_INSTALL_DIR = $candidates[0] }
 }
-if (-not $env:DSH_PROFILE_DIR) { $env:DSH_PROFILE_DIR = Join-Path $env:USERPROFILE '.dsh\profiles\desktop' }
+if (-not $env:DSH_PROFILE_DIR) {
+  $candidate = Join-Path $env:USERPROFILE '.dsh\profiles\desktop'
+  # logic.js and client.js also run against a bare fixture, so a machine without
+  # a profile is not an error here; parity.js and smoke.js report their own needs.
+  if (Test-Path -LiteralPath $candidate) { $env:DSH_PROFILE_DIR = $candidate }
+}
 $env:ELECTRON_RUN_AS_NODE = '1'
 
-foreach ($required in @($env:DSH_PROFILE_DIR)) {
-  if (-not (Test-Path -LiteralPath $required)) { throw "missing path: $required" }
+if ($env:DSH_PROFILE_DIR -and -not (Test-Path -LiteralPath $env:DSH_PROFILE_DIR)) {
+  throw "missing path: $env:DSH_PROFILE_DIR"
 }
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path

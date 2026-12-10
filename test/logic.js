@@ -2,18 +2,24 @@
  * Logic test for the Host half against a throwaway profile copy. No real
  * profile file is touched: the fake plugin manager only records calls.
  *
- * Run with the Electron binary as Node:
- *   $env:ELECTRON_RUN_AS_NODE='1'
- *   & $env:DSH_NODE_EXECUTABLE test/logic.js
+ * Runs on plain node, with or without a DSH installation:
+ *   node test/logic.js
+ * Set DSH_PROFILE_DIR to start from a copy of that profile's manifest.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { apply } from '../index.js'
 
-const realProfile = process.env.DSH_PROFILE_DIR
-if (realProfile === undefined) {
-  console.error('DSH_PROFILE_DIR must be set')
+/*
+ * The suite runs on a bare machine as well as on a developer's: DSH_PROFILE_DIR
+ * is optional. When it is set the fixture starts from a copy of that profile's
+ * manifest, which keeps the test honest about real bundle lists; without it the
+ * fixture starts from an empty profile and only the synthetic packages exist.
+ */
+const realProfile = process.env.DSH_PROFILE_DIR || undefined
+if (realProfile !== undefined && !fs.existsSync(path.join(realProfile, 'package.json'))) {
+  console.error(`DSH_PROFILE_DIR does not look like a profile: ${realProfile}`)
   process.exit(2)
 }
 
@@ -50,8 +56,18 @@ fs.writeFileSync(path.join(fixtureRoot, 'install', 'resources', 'app-update.yml'
 ].join('\n'))
 fs.writeFileSync(path.join(fixtureRoot, 'install', 'version'), '44.7.0\n')
 
-/* A copy of the real profile selection, with two synthetic extra packages. */
-const profileManifest = JSON.parse(fs.readFileSync(path.join(realProfile, 'package.json'), 'utf8'))
+/* A copy of the real profile selection when one is available, else a bare
+ * profile with the same shape. */
+const profileManifest = realProfile === undefined
+  ? {
+      name: 'guard-fixture',
+      private: true,
+      dependencies: {},
+      // Desktops list the bundles shipped inside the installation, so the bare
+      // profile does too: that is what makes the `install` origin reachable.
+      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } },
+    }
+  : JSON.parse(fs.readFileSync(path.join(realProfile, 'package.json'), 'utf8'))
 profileManifest.dependencies['synthetic-loose'] = '^1.0.0'
 profileManifest.dependencies['synthetic-strict'] = '^1.0.0'
 profileManifest.dependencies['synthetic-quiet'] = '^1.0.0'
@@ -70,17 +86,19 @@ if (!profileManifest.dsh.profile.bundles.includes(scopedPlugin)) {
 }
 fs.writeFileSync(path.join(profileDir, 'package.json'), `${JSON.stringify(profileManifest, null, 2)}\n`)
 
-const copies = [
-  ...Object.keys(profileManifest.dependencies),
-  ...(profileManifest.dsh?.profile?.bundles ?? []),
-]
-for (const name of new Set(copies)) {
-  if (name.startsWith('synthetic-')) continue
-  const from = path.join(realProfile, 'node_modules', name, 'package.json')
-  if (!fs.existsSync(from)) continue
-  const to = path.join(profileDir, 'node_modules', name, 'package.json')
-  fs.mkdirSync(path.dirname(to), { recursive: true })
-  fs.copyFileSync(from, to)
+if (realProfile !== undefined) {
+  const copies = [
+    ...Object.keys(profileManifest.dependencies),
+    ...(profileManifest.dsh?.profile?.bundles ?? []),
+  ]
+  for (const name of new Set(copies)) {
+    if (name.startsWith('synthetic-')) continue
+    const from = path.join(realProfile, 'node_modules', name, 'package.json')
+    if (!fs.existsSync(from)) continue
+    const to = path.join(profileDir, 'node_modules', name, 'package.json')
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    fs.copyFileSync(from, to)
+  }
 }
 function writeSynthetic(name, manifest) {
   const target = path.join(profileDir, 'node_modules', name, 'package.json')
