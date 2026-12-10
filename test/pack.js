@@ -32,7 +32,7 @@ const has = prefix => files.some(file => file === prefix || file.startsWith(`${p
 
 console.log(`packed ${files.length} files, ${report.size} bytes`)
 
-for (const required of ['index.js', 'compat.js', 'targets.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'LICENSE', 'CHANGELOG.md', 'locale', 'docs', 'vendor/semver/index.js']) {
+for (const required of ['index.js', 'compat.js', 'targets.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'LICENSE', 'CHANGELOG.md', 'locale', 'docs', 'scripts/repair-runtime.ps1', 'vendor/semver/index.js']) {
   check(`package contains ${required}`, has(required))
 }
 for (const excluded of ['test', '.github', '_tmp', '_probe', 'node_modules', 'upgrade-guard.state.json']) {

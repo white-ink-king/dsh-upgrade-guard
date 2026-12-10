@@ -63,6 +63,7 @@ they are not your problem to fix.
 | `targets.js` | Update feed discovery and version detection (host allow-list) |
 | `client.js` | Plugins page tab (React, no build step) |
 | `vendor/semver` | Bundled semver 7.8.6 (ISC), so a linked install resolves its dependency |
+| `scripts/` | Ops helper: `repair-runtime.ps1` restores the desktop pnpm runtime link |
 | `test/` | parity, logic, client, smoke, static, packaging checks |
 
 ## Tests
@@ -77,6 +78,54 @@ node test/pack.js        # what npm would publish
 `DSH_PROFILE_DIR` when they are not already set. Electron on Windows is a GUI
 subsystem binary, so the runner redirects each test's output to a file and fails
 on `FAIL` / `MISMATCH` lines instead of relying on exit codes.
+
+## Troubleshooting
+
+### After an update, plugin install and uninstall fail with `Cannot find module ...\pnpm.mjs`
+
+The desktop build runs every install and uninstall through the pnpm that ships
+next to it:
+
+```
+<install>\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs
+```
+
+Some desktop updates leave `resources\runtime` empty while the real payload stays
+in `%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime`. Every operation then
+stops at
+
+```
+Error: Cannot find module '...\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs'
+code: 'MODULE_NOT_FOUND'
+```
+
+which surfaces as a failed-uninstall dialog, often after the bundle was already
+dropped from `bundles` while its dependency and `node_modules` entry stayed.
+
+Repair it with:
+
+```powershell
+.\scripts\repair-runtime.ps1
+```
+
+The script locates the install directory (`-InstallDir` → `DSH_INSTALL_DIR` →
+the running process → default install paths) and the runtime (the first
+`%USERPROFILE%\.dsh\dsh-runtimes\*` holding a pnpm), links them with a directory
+junction, and verifies `pnpm.mjs` resolves. Manual equivalent:
+
+```powershell
+cmd /c mklink /J "<install>\resources\runtime\primary-runtime" "%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime"
+Test-Path "<install>\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs"
+```
+
+Notes:
+
+- The script only acts when the target is missing or an empty directory; a real
+  directory with content makes it stop and say so. The runtime payload itself is
+  never modified.
+- No restart needed: pnpm is resolved per operation.
+- It is not a one-off fix — an update can recreate `resources\runtime`. Run the
+  script again the next time an install or uninstall fails this way.
 
 ## Constraints
 

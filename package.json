@@ -43,6 +43,7 @@
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
+    "scripts",
     "docs",
     "vendor",
     "icon.svg",

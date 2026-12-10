@@ -33,6 +33,7 @@ DSH 每次升级都会重新检查已装插件是否接受新版本，检查不�
 | `client.js` | 插件页「兼容性」标签页（React，主题 token，内联中英文案） |
 | `vendor/semver/` | 内置的 semver 7.8.6（ISC），见下 |
 | `cordis.patch.yml` | bundle patch，插入 id 为 `upgrade-guard` 的行 |
+| `scripts/` | 运维脚本：`repair-runtime.ps1` 修复更新后丢失的 pnpm 运行时路径 |
 | `docs/` | 插件详情页文档 |
 
 ### 为什么内置 semver
@@ -65,6 +66,45 @@ DSH 每次升级都会重新检查已装插件是否接受新版本，检查不�
 | `test/smoke.js` | 更新源定位与 YAML 解析 |
 
 `test/logic.js` 只在 `_tmp/guard-fixture/` 下建临时配置档，不会动真实 profile。
+
+## 故障排查
+
+### 更新后装不上、卸不掉插件：`Cannot find module ...\pnpm.mjs`
+
+桌面版每次安装或卸载插件都会调用安装目录里的 pnpm：
+
+```
+<安装目录>\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs
+```
+
+有些桌面更新会把 `resources\runtime` 建成空目录，真实运行时留在 `%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime`。于是操作停在
+
+```
+Error: Cannot find module '...\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs'
+code: 'MODULE_NOT_FOUND'
+```
+
+界面上就是一个「卸载失败」的弹窗，而插件往往已经被从 `bundles` 里摘掉、依赖和 `node_modules` 还留着。
+
+一条命令修好：
+
+```powershell
+.\scripts\repair-runtime.ps1
+```
+
+脚本自己找安装目录（`-InstallDir` → `DSH_INSTALL_DIR` → 正在运行的进程 → 默认安装路径）和运行时（`%USERPROFILE%\.dsh\dsh-runtimes\*` 里第一个带 pnpm 的），然后用目录联接把两边接上，并检查 `pnpm.mjs` 是否可达。手动等价：
+
+```powershell
+cmd /c mklink /J "D:\intelligent_tools\DeepseekHarness\resources\runtime\primary-runtime" "%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime"
+Test-Path "D:\intelligent_tools\DeepseekHarness\resources\runtime\primary-runtime\dependencies\pnpm\bin\pnpm.mjs"
+```
+
+几点注意：
+
+- 脚本只在目标缺失或为空目录时动手，遇到有内容的真实目录会停手报错；不会改动运行时本体。
+- 不需要重启 DSH：pnpm 是每次操作时按路径解析的。
+- 这不是一次性的：`resources\runtime` 每次更新都可能被重建。下次装/卸插件再报这个错，先跑一遍脚本。
+- 订阅式安装（`link:`）的插件目录结构不影响这一点——报错来自安装器本身，与本插件无关。
 
 ## 约束
 

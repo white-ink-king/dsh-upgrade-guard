@@ -56,6 +56,18 @@ profileManifest.dependencies['synthetic-loose'] = '^1.0.0'
 profileManifest.dependencies['synthetic-strict'] = '^1.0.0'
 profileManifest.dependencies['synthetic-quiet'] = '^1.0.0'
 profileManifest.dsh.profile.bundles.push('synthetic-quiet')
+
+/*
+ * A scoped plugin the person installed themselves. It is written as a fixture
+ * rather than read from the real profile: a drill may have left it quarantined,
+ * and the test must not start depending on what this machine happens to have
+ * switched off.
+ */
+const scopedPlugin = '@deepseek-ai/dsh-subagent-claude-code'
+profileManifest.dependencies[scopedPlugin] ??= '0.2.2-rc.3'
+if (!profileManifest.dsh.profile.bundles.includes(scopedPlugin)) {
+  profileManifest.dsh.profile.bundles.push(scopedPlugin)
+}
 fs.writeFileSync(path.join(profileDir, 'package.json'), `${JSON.stringify(profileManifest, null, 2)}\n`)
 
 const copies = [
@@ -78,6 +90,11 @@ function writeSynthetic(name, manifest) {
 writeSynthetic('synthetic-loose', { name: 'synthetic-loose', version: '1.0.0', engines: { dsh: '>=0.2.0' } })
 writeSynthetic('synthetic-strict', { name: 'synthetic-strict', version: '1.0.0', engines: { dsh: '>=0.4.0' } })
 writeSynthetic('synthetic-quiet', { name: 'synthetic-quiet', version: '1.0.0' })
+writeSynthetic(scopedPlugin, {
+  name: scopedPlugin,
+  version: '0.2.2-rc.3',
+  peerDependencies: { '@deepseek-ai/dsh-llm': '0.2.2-rc.3' },
+})
 
 /* A previous run on an older DSH left two bundles switched off. */
 const statePath = path.join(profileDir, 'upgrade-guard.state.json')

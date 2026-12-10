@@ -16,6 +16,8 @@ jobs:
           node-version: 22
 
       - name: Syntax check
+        # scripts/repair-runtime.ps1 is PowerShell and covered by the release checklist,
+        # not by node --check.
         run: |
           for file in index.js compat.js targets.js client.js test/static.js test/pack.js; do
             node --check "$file"
@@ -27,6 +29,24 @@ jobs:
       - name: Packaging checks
         run: node test/pack.js
 
-  # The remaining suites need a real DSH installation: parity imports the
-  # installed app-boot, logic reads a real profile. They run locally with
-  # `.\test\run-tests.ps1` and are documented in CONTRIBUTING.md.
+  suites:
+    name: logic + client (no DSH needed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Both suites build their own fixtures and stub the DSH service context,
+      # so they run on a bare runner: no installation, no profile, no network.
+      - name: Compatibility semantics
+        run: node test/logic.js
+
+      - name: Tab rendering
+        run: node test/client.js
+
+  # test/parity.js and test/smoke.js need a real DSH installation: the first
+  # compares verdicts against the installed app-boot, the second boots a real
+  # host and reads its HTTP surface. Run them locally with .\test\run-tests.ps1
+  # (documented in CONTRIBUTING.md).

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `scripts/repair-runtime.ps1` and a troubleshooting section in both READMEs.
+  Some desktop updates leave `resources\runtime` empty, which makes every plugin
+  install or uninstall fail with `Cannot find module ...pnpm.mjs`; the script
+  links the install-side path to the real runtime under
+  `%USERPROFILE%\.dsh\dsh-runtimes`.
+
 ## [0.1.0] — 2026-12-07
 
 First public release.
