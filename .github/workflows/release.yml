@@ -35,7 +35,52 @@ jobs:
           node test/static.js
           node test/pack.js
 
-      - name: Publish
-        run: npm publish --access public --provenance
+      # Fails on its own terms, so a token problem never hides inside a publish
+      # stack trace. Only the length is printed, never the value.
+      - name: Identify the npm token
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          echo "token length: ${#NODE_AUTH_TOKEN}"
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::NPM_TOKEN is empty: add the secret under Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          npm whoami || {
+            echo "::error::npm rejected NPM_TOKEN (ENEEDAUTH = empty or misnamed, E401 = revoked, E403 = wrong scope)"
+            exit 1
+          }
+
+      # Provenance is the default, but a registry-side rejection of it should not
+      # block the release. The error code decides: EOTP/E403/E401 keep failing,
+      # E422 falls back to a plain publish so the version still ships.
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -o pipefail
+          publish() {
+            npm publish --access public "$@" 2>&1 | tee -a publish.log
+            local status=${PIPESTATUS[0]}
+            return "$status"
+          }
+          if publish --provenance; then
+            echo "published with provenance"
+            exit 0
+          fi
+          code="$(grep -oE 'npm error code [A-Z0-9_]+' publish.log | tail -1 | cut -d' ' -f4)"
+          echo "publish failed, code=${code:-unknown}"
+          if [ "${code:-}" = "E422" ] || [ "${code:-}" = "E500" ]; then
+            echo "::warning::the registry rejected the provenance statement, retrying without it"
+            if publish; then
+              echo "published without provenance"
+              exit 0
+            fi
+          fi
+          case "${code:-}" in
+            EOTP) echo "::error::NPM_TOKEN cannot answer a 2FA prompt: regenerate it as a Classic Automation token" ;;
+            E403) echo "::error::NPM_TOKEN may not publish dsh-upgrade-guard: check token permissions and package ownership" ;;
+            E401|ENEEDAUTH) echo "::error::NPM_TOKEN is revoked, empty or named differently" ;;
+            *) echo "::error::publish failed with ${code:-no npm error code}; read publish.log above" ;;
+          esac
+          exit 1
