@@ -203,7 +203,8 @@ expect('profile name comes from the context', state.profile.name === 'fixture')
 expect('no report before the person presses 预检', state.evaluation === null)
 expect('a plain snapshot read does not evaluate on its own',
   (await request('/api/upgrade-guard/state')).evaluation === null)
-expect('guard self-reported', state.guard.version === '0.1.0')
+const guardVersion = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).version
+expect('guard self-reported', state.guard.version === guardVersion)
 
 const checked = await request('/api/upgrade-guard/check', { target: '0.3.0' })
 const check = checked.evaluation

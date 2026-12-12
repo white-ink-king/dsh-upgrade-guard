@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-12
+
 ### Added
 
 - `scripts/repair-runtime.ps1` and a troubleshooting section in both READMEs.
