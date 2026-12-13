@@ -35,9 +35,25 @@ jobs:
           node test/static.js
           node test/pack.js
 
+      # npm now only issues stage-only tokens to accounts that cannot answer a
+      # 2FA prompt, and this npm has no `stage` command, so a direct publish has
+      # to come from a maintainer's own session. When that already happened, the
+      # tag run stays green instead of turning red on a version npm already has.
+      - name: Check whether the version is already on npm
+        id: registry_check
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "dsh-upgrade-guard@$version" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "dsh-upgrade-guard@$version is already published; skipping the publish steps"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # Fails on its own terms, so a token problem never hides inside a publish
       # stack trace. Only the length is printed, never the value.
       - name: Identify the npm token
+        if: steps.registry_check.outputs.published != 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
@@ -55,6 +71,7 @@ jobs:
       # block the release. The error code decides: EOTP/E403/E401 keep failing,
       # E422 falls back to a plain publish so the version still ships.
       - name: Publish
+        if: steps.registry_check.outputs.published != 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
