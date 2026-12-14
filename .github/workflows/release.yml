@@ -89,10 +89,12 @@ jobs:
               exit 0
             fi
           fi
+          detail="$(grep -E '^npm error' publish.log | grep -v 'A complete log of this run' | head -n 10 | tr '\n' ' ' | cut -c1-900)"
+          echo "::error title=publish failed (${code:-unknown})::${detail}"
           case "${code:-}" in
-            EOTP) echo "::error::NPM_TOKEN cannot answer a 2FA prompt: regenerate it as a Classic Automation token, or remove the secret and use OIDC trusted publishing" ;;
-            E403) echo "::error::NPM_TOKEN may not publish dsh-upgrade-guard: check token permissions, package ownership, and whether the token is stage-only" ;;
-            E401|ENEEDAUTH) echo "::error::no usable npm credential: NPM_TOKEN is revoked/misnamed, or trusted publishing is not configured for this repository and workflow on npmjs.com" ;;
-            *) echo "::error::publish failed with ${code:-no npm error code}; read publish.log above" ;;
+            EOTP) echo "::warning::a 2FA prompt reached the registry: use a token that can answer it, or OIDC trusted publishing" ;;
+            E403) echo "::warning::check token permissions, package ownership, and whether the token is stage-only" ;;
+            E401|ENEEDAUTH) echo "::warning::no usable npm credential: token revoked/misnamed, or trusted publishing is not configured for this repository and workflow on npmjs.com" ;;
+            *) echo "::warning::read the error above or the job log for the full npm output" ;;
           esac
           exit 1
