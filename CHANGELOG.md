@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-14
+
+0.1.1 was staged on npm but never published (a staged version and a normal
+publish share the same version index), so its changes ship in 0.1.2.
+
 ### Fixed
 
 - The header chip that counts plugins without a DSH requirement read 「待处理 N」
@@ -13,8 +18,6 @@ All notable changes to this project are documented here. The format follows
   two numbers disagreed and looked like an error. The chip now says 「未声明要求 N」,
   and conflicting plugins that are not enabled get their own line saying they
   stay as they are.
-
-## [0.1.1] — 2026-12-12
 
 ### Added
 
