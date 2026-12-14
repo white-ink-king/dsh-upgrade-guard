@@ -1,5 +1,6 @@
 <#
-  Runs the four self-tests against the installed DSH.
+  Runs the six self-tests: two that need only Node (static, pack) and four that
+  compare against the installed DSH (parity, logic, client, smoke).
 
   Electron on Windows is a GUI-subsystem executable: with ELECTRON_RUN_AS_NODE=1 it
   behaves like node, but its stdout does not reach a console reliably, so each test
@@ -49,7 +50,7 @@ if ($env:DSH_PROFILE_DIR -and -not (Test-Path -LiteralPath $env:DSH_PROFILE_DIR)
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $failed = 0
 
-foreach ($name in @('parity.js', 'logic.js', 'client.js', 'smoke.js')) {
+foreach ($name in @('static.js', 'pack.js', 'parity.js', 'logic.js', 'client.js', 'smoke.js')) {
   $stdout = Join-Path $env:TEMP "compat-guard-$name.txt"
   $stderr = Join-Path $env:TEMP "compat-guard-$name.err.txt"
   Start-Process -FilePath $node -ArgumentList @((Join-Path $here $name)) `
@@ -65,4 +66,4 @@ foreach ($name in @('parity.js', 'logic.js', 'client.js', 'smoke.js')) {
 }
 
 if ($failed -gt 0) { "FAILED: $failed test file(s)"; exit 1 }
-'all four self-tests passed'
+'all six self-tests passed'

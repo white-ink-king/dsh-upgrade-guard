@@ -16,7 +16,7 @@ DSH 每次升级都会重新检查已装插件是否接受新版本，检查不�
 
 ## 安装
 
-插件市场里搜索 `dsh-upgrade-guard` 直接安装；或从源码安装（开发用）：
+插件市场里搜索 `dsh-upgrade-guard` 直接安装（npm 上已发布 0.1.2）；或在插件管理器里按包名 `dsh-upgrade-guard` 从 npm 安装；或从源码安装（开发用）：
 
 1. `install_bundle`，`target` 指向本目录绝对路径。安装即生效（返回 `application: applied`），网页刷新一次就能看到新标签页，不用重启 DSH。
 2. 改完代码重新安装时，先 `remove_bundle`（`target` 填包名 `dsh-upgrade-guard`），再 `install_bundle`——已安装状态下 `install_bundle` 会返回 `already-installed`。改用 `set_bundle` 关开是**不够**的：链接安装下模块由 Node 的 ESM 缓存持有，开关只重组配置、不会重新 import。是否真的加载了新代码，看配置档 `upgrade-guard.state.json` 里 `lastBootAt` 有没有更新即可。
@@ -46,7 +46,7 @@ DSH 每次升级都会重新检查已装插件是否接受新版本，检查不�
 
 ## 自测
 
-一条命令跑全部四个脚本（`npm test` 等价）：
+一条命令跑全部六个脚本（`npm test`）：
 
 ```powershell
 .\test\run-tests.ps1
@@ -56,10 +56,12 @@ DSH 每次升级都会重新检查已装插件是否接受新版本，检查不�
 
 不要直接 `& $node test/parity.js` 看结果：Electron 在 Windows 上是 GUI 子系统程序，即使 `ELECTRON_RUN_AS_NODE=1`，它的 stdout 也不可靠地接到控制台——命令会静默返回，输出要么丢失要么串到后面几条命令里。`run-tests.ps1` 用 `-RedirectStandardOutput` 落到临时文件再打印，就是为了绕开这一点。
 
-四个脚本各自验证的东西：
+六个脚本各自验证的东西：
 
 | 脚本 | 内容 |
 | --- | --- |
+| `test/static.js` | 仓库级检查：exports 指向存在的文件、client 不导入 Host 包、无本机路径泄露 |
+| `test/pack.js` | 打包清单：`npm pack --dry-run` 应包含与不该包含的文件 |
 | `test/parity.js` | 与安装内真实 `app-boot` 判定逐例对比（含合成边界），本机 267 例 |
 | `test/logic.js` | 假 profile + 假 pluginManager，跑隔离/恢复/更新后复查/新装插件纳入 |
 | `test/client.js` | 按 ModuleLoader 方式加载 `client.js`，检查标签页注册 |

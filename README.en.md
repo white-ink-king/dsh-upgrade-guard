@@ -24,9 +24,9 @@ those off for you so the upgrade lands cleanly.
 
 ## Install
 
-From the plugin market, search for `dsh-upgrade-guard`. From source, point the
-plugin manager at this directory (`install_bundle`); the plugin is a bundle, not
-a patch.
+From the plugin market, search for `dsh-upgrade-guard` (published on npm as 0.1.2).
+From source, point the plugin manager at this directory (`install_bundle`); the
+plugin is a bundle, not a patch.
 
 Requirement: DSH `>=0.2.2-rc.3 <0.4.0`. The plugin declares no DSH peer
 dependencies at runtime, so a future version bump does not leave it blocked.
@@ -69,15 +69,16 @@ they are not your problem to fix.
 ## Tests
 
 ```powershell
-.\test\run-tests.ps1     # needs a local DSH install
+.\test\run-tests.ps1     # all six tests; the four DSH-backed ones need a local install
 node test/static.js      # any Node 20+
 node test/pack.js        # what npm would publish
 ```
 
 `run-tests.ps1` sets `DSH_NODE_EXECUTABLE` / `DSH_INSTALL_DIR` /
-`DSH_PROFILE_DIR` when they are not already set. Electron on Windows is a GUI
-subsystem binary, so the runner redirects each test's output to a file and fails
-on `FAIL` / `MISMATCH` lines instead of relying on exit codes.
+`DSH_PROFILE_DIR` when they are not already set, and runs `static.js` and
+`pack.js` alongside `parity.js` / `logic.js` / `client.js` / `smoke.js`. Electron
+on Windows is a GUI subsystem binary, so the runner redirects each test's output
+to a file and fails on `FAIL` / `MISMATCH` lines instead of relying on exit codes.
 
 ## Troubleshooting
 
