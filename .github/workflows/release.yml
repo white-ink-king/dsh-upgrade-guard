@@ -35,20 +35,27 @@ jobs:
           node test/static.js
           node test/pack.js
 
-      # npm now only issues stage-only tokens to accounts that cannot answer a
-      # 2FA prompt, and this npm has no `stage` command, so a direct publish has
-      # to come from a maintainer's own session. When that already happened, the
-      # tag run stays green instead of turning red on a version npm already has.
+      # Check the registry document directly: `npm view pkg@version` has printed
+      # nothing and exited 0 for a missing version on some npm versions, which
+      # would make a release go green without publishing anything.
       - name: Check whether the version is already on npm
         id: registry_check
         run: |
           version="$(node -p "require('./package.json').version")"
-          if npm view "dsh-upgrade-guard@$version" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "dsh-upgrade-guard@$version is already published; skipping the publish steps"
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
+          node -e '
+            const version = process.argv[1];
+            const out = (value) => require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `published=${value}\n`);
+            fetch("https://registry.npmjs.org/dsh-upgrade-guard")
+              .then((r) => r.json())
+              .then((doc) => {
+                const exists = Boolean(doc.versions && doc.versions[version]);
+                out(exists);
+                console.log(exists
+                  ? `dsh-upgrade-guard@${version} is already published; skipping the publish steps`
+                  : `dsh-upgrade-guard@${version} is not on npm; publishing`);
+              })
+              .catch((error) => { console.error(error); process.exit(1); });
+          ' "$version"
 
       # Trusted publishing (OIDC) needs npm >= 11.5.1. The Node 22 toolchain
       # ships an older npm, so upgrade it before publishing.
