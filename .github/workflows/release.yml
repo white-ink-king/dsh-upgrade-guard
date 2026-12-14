@@ -7,7 +7,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write # only used to save publish.log to ci-publish-log on failure
+  contents: read
   id-token: write # required for npm provenance
 
 jobs:
@@ -99,17 +99,3 @@ jobs:
           esac
           exit 1
 
-      # Diagnostics: when publishing fails, keep npm's full output on a branch
-      # so it can be read without signing in to GitHub.
-      - name: Save the publish log on failure
-        if: failure() && steps.registry_check.outputs.published != 'true'
-        run: |
-          if [ -f publish.log ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git checkout -b ci-publish-log
-            cp publish.log ci-publish.log
-            git add -f ci-publish.log
-            git commit -m "ci: publish log for ${GITHUB_SHA}"
-            git push --force origin ci-publish-log
-          fi
