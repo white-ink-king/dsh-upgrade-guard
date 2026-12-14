@@ -50,22 +50,29 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Fails on its own terms, so a token problem never hides inside a publish
-      # stack trace. Only the length is printed, never the value.
-      - name: Identify the npm token
+      # Trusted publishing (OIDC) needs npm >= 11.5.1. The Node 22 toolchain
+      # ships an older npm, so upgrade it before publishing.
+      - name: Use an npm with trusted publishing support
+        if: steps.registry_check.outputs.published != 'true'
+        run: npm install -g npm@latest
+
+      # With a token the release works from a maintainer's secret; without one
+      # npm falls back to OIDC trusted publishing (id-token: write above), which
+      # needs no token at all once the package is configured on npmjs.com.
+      - name: Identify the npm token (or trust OIDC)
         if: steps.registry_check.outputs.published != 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          echo "token length: ${#NODE_AUTH_TOKEN}"
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::NPM_TOKEN is empty: add the secret under Settings → Secrets and variables → Actions"
-            exit 1
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            echo "token length: ${#NODE_AUTH_TOKEN}"
+            npm whoami || {
+              echo "::error::npm rejected NPM_TOKEN (ENEEDAUTH = empty or misnamed, E401 = revoked, E403 = wrong scope)"
+              exit 1
+            }
+          else
+            echo "no NPM_TOKEN secret; relying on OIDC trusted publishing"
           fi
-          npm whoami || {
-            echo "::error::npm rejected NPM_TOKEN (ENEEDAUTH = empty or misnamed, E401 = revoked, E403 = wrong scope)"
-            exit 1
-          }
 
       # Provenance is the default, but a registry-side rejection of it should not
       # block the release. The error code decides: EOTP/E403/E401 keep failing,
@@ -76,6 +83,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -o pipefail
+          if [ -z "$NODE_AUTH_TOKEN" ]; then unset NODE_AUTH_TOKEN; fi
           publish() {
             npm publish --access public "$@" 2>&1 | tee -a publish.log
             local status=${PIPESTATUS[0]}
@@ -95,9 +103,9 @@ jobs:
             fi
           fi
           case "${code:-}" in
-            EOTP) echo "::error::NPM_TOKEN cannot answer a 2FA prompt: regenerate it as a Classic Automation token" ;;
-            E403) echo "::error::NPM_TOKEN may not publish dsh-upgrade-guard: check token permissions and package ownership" ;;
-            E401|ENEEDAUTH) echo "::error::NPM_TOKEN is revoked, empty or named differently" ;;
+            EOTP) echo "::error::NPM_TOKEN cannot answer a 2FA prompt: regenerate it as a Classic Automation token, or remove the secret and use OIDC trusted publishing" ;;
+            E403) echo "::error::NPM_TOKEN may not publish dsh-upgrade-guard: check token permissions, package ownership, and whether the token is stage-only" ;;
+            E401|ENEEDAUTH) echo "::error::no usable npm credential: NPM_TOKEN is revoked/misnamed, or trusted publishing is not configured for this repository and workflow on npmjs.com" ;;
             *) echo "::error::publish failed with ${code:-no npm error code}; read publish.log above" ;;
           esac
           exit 1
