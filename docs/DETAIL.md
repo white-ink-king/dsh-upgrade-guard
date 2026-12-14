@@ -47,7 +47,7 @@ About 2.5 seconds after DSH starts, the guard compares the last recorded DSH ver
 A plugin that declares neither `engines.dsh` nor any DSH peer cannot be proven compatible — or incompatible — from versions alone:
 
 - The verdict is "Unknown"; it is not a conflict and is never switched off automatically.
-- The results header shows a yellow "To review N" chip and a line explaining the count, so an update warning from DSH points you at these first.
+- The results header shows a yellow "No requirement N" chip and a line explaining the count, so an update warning from DSH points you at these first. Conflicting plugins that are not enabled get their own line saying they stay as they are.
 - To settle it, ask the plugin author for an `engines.dsh` range, or switch the plugin off by hand before updating.
 
 ## Freshness

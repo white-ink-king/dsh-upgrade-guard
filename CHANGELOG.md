@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The header chip that counts plugins without a DSH requirement read 「待处理 N」
+  next to a 「关闭 N 个冲突插件」 button; when a conflict was also disabled the
+  two numbers disagreed and looked like an error. The chip now says 「未声明要求 N」,
+  and conflicting plugins that are not enabled get their own line saying they
+  stay as they are.
+
 ## [0.1.1] — 2026-12-12
 
 ### Added

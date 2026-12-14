@@ -37,7 +37,7 @@ dependencies at runtime, so a future version bump does not leave it blocked.
 2. Type the target version, or press **读取更新源** to read the desktop feed.
 3. Press **预检**. Conflicts are listed first; the button in the card header
    switches them off. Plugins with no declared DSH range are counted as
-   **待处理 (to review)** and never switched off automatically.
+   **未声明要求 (no requirement)** and never switched off automatically.
 4. Upgrade DSH, reopen the page. Recorded bundles that the new version accepts
    are restored; the timeline shows what happened.
 

@@ -86,7 +86,11 @@ window.__ModuleLoader__.load({
         zh: '目标已改为 {target}，但下表还是上一次预检的结果——按「预检」重新检查。',
         en: 'The target is now {target} but the table below still holds the previous result; press 预检 (Pre-flight) again.',
       },
-      todoChip: { zh: '待处理 {count}', en: 'To review {count}' },
+      todoChip: { zh: '未声明要求 {count}', en: 'No requirement {count}' },
+      disabledConflictNote: {
+        zh: '{count} 个冲突插件当前未启用：它们不会被关闭，启用前请先重新预检。',
+        en: '{count} conflicting plugins are not enabled: they stay as they are, and enabling one later needs a fresh pre-flight.',
+      },
       undeclaredNote: {
         zh: '{count} 个插件没有声明 DSH 版本要求：无法证明兼容，也不会被自动关闭。升级后若 DSH 给出插件告警，先查这几个。',
         en: '{count} plugins declare no DSH requirement: compatibility cannot be proven and the guard never switches them off. If DSH warns about a plugin after an update, check these first.',
@@ -275,6 +279,10 @@ window.__ModuleLoader__.load({
         () => (evaluation?.results ?? []).filter(row => row.status === 'conflict' && row.selected && !row.protected),
         [evaluation],
       )
+      const disabledConflicts = useMemo(
+        () => (evaluation?.results ?? []).filter(row => row.status === 'conflict' && !row.selected && !row.protected).length,
+        [evaluation],
+      )
       const summary = evaluation?.summary ?? { total: 0, conflict: 0, unknown: 0, exempted: 0, compatible: 0, shipped: 0 }
 
       /*
@@ -397,7 +405,11 @@ window.__ModuleLoader__.load({
             ? null
             : h('p', { style: { ...S.meta, margin: '0 0 10px', color: 'var(--dsw-alias-state-warn-primary)' } },
                 format(t(COPY.undeclaredNote), { count: summary.undeclared })),
-          actionable.length > 0 || (summary.conflict ?? 0) === 0
+          disabledConflicts > 0
+            ? h('p', { style: { ...S.meta, margin: '0 0 10px' } },
+                format(t(COPY.disabledConflictNote), { count: disabledConflicts }))
+            : null,
+          actionable.length > 0 || (summary.conflict ?? 0) === 0 || disabledConflicts > 0
             ? null
             : h('p', { style: { ...S.meta, margin: '0 0 10px' } }, t(COPY.quarantineNoneHint)),
           Array.isArray(evaluation?.added) && evaluation.added.length > 0
