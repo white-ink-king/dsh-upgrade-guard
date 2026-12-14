@@ -56,34 +56,14 @@ jobs:
         if: steps.registry_check.outputs.published != 'true'
         run: npm install -g npm@latest
 
-      # With a token the release works from a maintainer's secret; without one
-      # npm falls back to OIDC trusted publishing (id-token: write above), which
-      # needs no token at all once the package is configured on npmjs.com.
-      - name: Identify the npm token (or trust OIDC)
-        if: steps.registry_check.outputs.published != 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NODE_AUTH_TOKEN" ]; then
-            echo "token length: ${#NODE_AUTH_TOKEN}"
-            npm whoami || {
-              echo "::error::npm rejected NPM_TOKEN (ENEEDAUTH = empty or misnamed, E401 = revoked, E403 = wrong scope)"
-              exit 1
-            }
-          else
-            echo "no NPM_TOKEN secret; relying on OIDC trusted publishing"
-          fi
-
-      # Provenance is the default, but a registry-side rejection of it should not
-      # block the release. The error code decides: EOTP/E403/E401 keep failing,
-      # E422 falls back to a plain publish so the version still ships.
+      # Publishing uses OIDC trusted publishing only (id-token: write above):
+      # the token (owner, workflow, environment) is configured on npmjs.com on
+      # the package's Settings → Trusted Publishing page. Do not read
+      # secrets.NPM_TOKEN here — a stale secret silently overrides OIDC.
       - name: Publish
         if: steps.registry_check.outputs.published != 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -o pipefail
-          if [ -z "$NODE_AUTH_TOKEN" ]; then unset NODE_AUTH_TOKEN; fi
           publish() {
             npm publish --access public "$@" 2>&1 | tee -a publish.log
             local status=${PIPESTATUS[0]}
