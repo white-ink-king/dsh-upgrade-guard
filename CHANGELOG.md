@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] — 2026-12-17
+
+### Fixed
+
+- Leaving the target box empty now really checks the running version, as the
+  hint under the box says: the page sent an empty string, which the server
+  rejected as an invalid version. The server treats an absent or empty target
+  as "clear the manual choice" and uses the running version.
+- A state file that cannot be parsed or carries another schema is backed up as
+  `upgrade-guard.state.json.broken` and reset, with a notice on the page,
+  instead of silently starting empty.
+- Malformed requests answer 400 with a stable code (`bad-json`, `bad-target`,
+  `bad-request`) and unexpected failures answer 500 `internal`; the page shows
+  the code next to the message.
+- Update-feed and registry requests refuse HTTP redirects, so a redirect
+  cannot leave the host allow-list.
+
+### Changed
+
+- CI runs the static, packaging, compatibility and rendering suites on both
+  ubuntu and windows; `node --check` moved into `test/static.js` (no shell loop).
+- Every GitHub Action is pinned to a full commit SHA.
+
 ## [0.1.2] — 2026-12-14
 
 0.1.1 was staged on npm but never published (a staged version and a normal

@@ -135,7 +135,7 @@ window.__ModuleLoader__.load({
       try { payload = JSON.parse(text) } catch { payload = null }
       if (!response.ok) {
         const detail = payload?.error ?? (text === '' ? `HTTP ${response.status}` : `HTTP ${response.status}: ${text.slice(0, 300)}`)
-        throw new Error(detail)
+        throw new Error(payload?.code === undefined ? detail : `${detail} [${payload.code}]`)
       }
       return payload
     }

@@ -136,6 +136,8 @@ export function parseFeedVersion(text) {
 async function fetchFeed(feedUrl, timeoutMs) {
   assertAllowedUrl(feedUrl)
   const response = await fetch(feedUrl, {
+    // A redirect could leave the allow-list; treat one as a failed request.
+    redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs),
     headers: { accept: 'text/yaml,text/plain,*/*' },
   })
@@ -156,6 +158,8 @@ async function fetchDistTags(timeoutMs) {
   const url = `https://registry.npmjs.org/${REGISTRY_PACKAGE.replace('/', '%2F')}`
   assertAllowedUrl(url)
   const response = await fetch(url, {
+    // A redirect could leave the allow-list; treat one as a failed request.
+    redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs),
     headers: { accept: 'application/json' },
   })

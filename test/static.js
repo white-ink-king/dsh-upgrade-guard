@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 
 const root = path.join(import.meta.dirname, '..')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
@@ -64,6 +65,29 @@ check('client hardcodes no Windows path', !/[A-Za-z]:\\\\/.test(client))
 
 check('README documents installation', /## 安装/.test(read('README.md')))
 check('CHANGELOG exists', exists('CHANGELOG.md'))
+
+/* Outbound fetches must refuse HTTP redirects, or a redirect leaves the allow-list. */
+const targetsText = read('targets.js')
+check('outbound fetches refuse redirects', (targetsText.match(/redirect:\s*'error'/g) ?? []).length === 2)
+
+/* CI supply chain: every action must be pinned to a commit SHA, never a moving tag. */
+for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+  if (!exists(workflow)) continue
+  const uses = [...read(workflow).matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)].map(match => match[1])
+  check(`${workflow} pins actions to commit SHAs`, uses.length > 0 && uses.every(spec => /@[0-9a-f]{40}$/.test(spec)))
+}
+
+/* Syntax check every script, so a CI runner needs no shell-specific loop. */
+for (const file of ['index.js', 'compat.js', 'targets.js', 'client.js', 'test/static.js', 'test/pack.js',
+  'test/logic.js', 'test/client.js', 'test/parity.js', 'test/smoke.js']) {
+  let ok = true
+  try {
+    execFileSync(process.execPath, ['--check', path.join(root, file)], { stdio: 'ignore' })
+  } catch {
+    ok = false
+  }
+  check(`syntax ${file}`, ok)
+}
 
 if (failed > 0) {
   console.log(`FAIL ${failed} static check(s)`)

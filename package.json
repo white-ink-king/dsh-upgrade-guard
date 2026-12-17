@@ -1,6 +1,6 @@
 {
   "name": "dsh-upgrade-guard",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "Pre-flight DSH compatibility checks for your plugin bundles, with quarantine and restore around upgrades.",
   "license": "MIT",
@@ -27,7 +27,9 @@
     "test": "powershell -NoProfile -ExecutionPolicy Bypass -File ./test/run-tests.ps1",
     "test:static": "node test/static.js",
     "test:pack": "node test/pack.js",
-    "check": "node test/static.js && node test/pack.js"
+    "test:logic": "node test/logic.js",
+    "test:client": "node test/client.js",
+    "check": "node test/static.js && node test/pack.js && node test/logic.js && node test/client.js"
   },
   "exports": {
     ".": "./index.js",

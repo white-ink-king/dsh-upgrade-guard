@@ -35,6 +35,13 @@ The verdict matches DSH's boot-time admission check:
 - Unknown-risk plugins are never switched off automatically: a plugin without a version declaration may still work, and turning it off would lose functionality.
 - The switched-off record lives in `upgrade-guard.state.json` inside the profile directory and survives DSH updates.
 
+## State file and request errors
+
+- A state file that cannot be parsed, or whose `schema` differs from the current one, is backed up as `upgrade-guard.state.json.broken` and reset, with a notice in the page's recent log — no silent loss.
+- An empty target box means the running version and clears the remembered manual target.
+- API errors carry a stable `code`: `bad-json` for a non-JSON body, `bad-target` for an invalid version, `bad-request` for a wrong argument type, `manager-unavailable` when the service is not ready, `internal` otherwise; the page appends `[code]` to the message.
+- Requests to the desktop update feed and the npm registry refuse HTTP redirects, so a redirect cannot take a request off the host allow-list.
+
 ## Automatic re-check
 
 About 2.5 seconds after DSH starts, the guard compares the last recorded DSH version with the current one:

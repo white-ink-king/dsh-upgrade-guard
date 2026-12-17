@@ -27,6 +27,7 @@ const GUARD_PACKAGE = 'dsh-upgrade-guard'
 const BOOT_DELAY_MS = 2500
 const NOTICE_LIMIT = 30
 const MAX_NAMES = 200
+const STATE_SCHEMA = 1
 
 const SELF_VERSION = (() => {
   try {
@@ -59,10 +60,53 @@ function json(body, status = 200) {
   })
 }
 
+/**
+ * An error the page can act on: an HTTP status plus a stable code.
+ * Codes: bad-json, bad-request, bad-target, manager-unavailable, internal.
+ */
+class GuardError extends Error {
+  /**
+   * @param status - HTTP status.
+   * @param code - stable error code.
+   * @param message - human-readable message.
+   */
+  constructor(status, code, message) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+/**
+ * Read a JSON object from a request. An empty body is an empty object; bad
+ * syntax and non-object payloads are the caller's error, not a server fault.
+ * @param request - incoming request.
+ * @returns the parsed object.
+ */
+async function readJson(request) {
+  let text
+  try {
+    text = await request.text()
+  } catch {
+    throw new GuardError(400, 'bad-request', 'request body could not be read')
+  }
+  if (text.trim() === '') return {}
+  let body
+  try {
+    body = JSON.parse(text)
+  } catch {
+    throw new GuardError(400, 'bad-json', 'request body is not valid JSON')
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new GuardError(400, 'bad-json', 'request body must be a JSON object')
+  }
+  return body
+}
+
 /** One persisted guard state. */
 function emptyState() {
   return {
-    schema: 1, lastRuntimeVersion: null, lastBootAt: null, preferredTarget: null,
+    schema: STATE_SCHEMA, lastRuntimeVersion: null, lastBootAt: null, preferredTarget: null,
     quarantine: [], notices: [], knownBundles: [], lastCheck: null,
   }
 }
@@ -91,11 +135,13 @@ class CompatGuard {
     this.profileDir = this.profileContext.dir
     this.installModulesDir = this.resolveInstallModules()
     this.statePath = join(this.profileDir, STATE_FILE)
+    this.recoveryNote = undefined
     this.state = this.loadState()
     this.runtimeVersion = this.readRuntimeVersion()
     this.queue = Promise.resolve()
     this.timer = undefined
     this.disposed = false
+    this.flushRecoveryNote()
   }
 
   /**
@@ -112,23 +158,64 @@ class CompatGuard {
     }
   }
 
-  /** Read the persisted state, falling back to an empty one. */
-  loadState() {
+  /**
+   * Keep a copy of a state file that could not be used, so a reset never loses it.
+   * @param text - raw file contents.
+   */
+  backupBrokenState(text) {
     try {
-      const parsed = JSON.parse(readFileSync(this.statePath, 'utf8'))
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return emptyState()
-      const state = emptyState()
-      state.lastRuntimeVersion = typeof parsed.lastRuntimeVersion === 'string' ? parsed.lastRuntimeVersion : null
-      state.lastBootAt = typeof parsed.lastBootAt === 'string' ? parsed.lastBootAt : null
-      state.preferredTarget = typeof parsed.preferredTarget === 'string' ? parsed.preferredTarget : null
-      state.quarantine = Array.isArray(parsed.quarantine) ? parsed.quarantine.filter(item => typeof item?.name === 'string') : []
-      state.notices = Array.isArray(parsed.notices) ? parsed.notices.slice(-NOTICE_LIMIT) : []
-      state.knownBundles = Array.isArray(parsed.knownBundles) ? parsed.knownBundles.filter(item => typeof item === 'string') : []
-      state.lastCheck = isCheckReport(parsed.lastCheck) ? parsed.lastCheck : null
-      return state
+      writeFileSync(`${this.statePath}.broken`, text, 'utf8')
+    } catch (error) {
+      this.ctx.logger?.warn?.(`[upgrade-guard] could not back up the broken state: ${messageOf(error)}`)
+    }
+  }
+
+  /** Turn a pending recovery note into a persisted notice. */
+  flushRecoveryNote() {
+    if (this.recoveryNote === undefined) return
+    const note = this.recoveryNote
+    this.recoveryNote = undefined
+    this.notice('warn', note)
+  }
+
+  /**
+   * Read the persisted state. A missing file starts empty; a file that cannot
+   * be parsed or carries another schema is backed up and reset with a notice.
+   */
+  loadState() {
+    let text
+    try {
+      text = readFileSync(this.statePath, 'utf8')
     } catch {
       return emptyState()
     }
+    let parsed
+    try {
+      parsed = JSON.parse(text)
+    } catch (error) {
+      this.backupBrokenState(text)
+      this.recoveryNote = `状态文件不是有效的 JSON，已另存为 ${STATE_FILE}.broken 并重置（${messageOf(error)}）`
+      return emptyState()
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      this.backupBrokenState(text)
+      this.recoveryNote = `状态文件格式异常，已另存为 ${STATE_FILE}.broken 并重置`
+      return emptyState()
+    }
+    if (parsed.schema !== STATE_SCHEMA) {
+      this.backupBrokenState(text)
+      this.recoveryNote = `状态文件版本 ${JSON.stringify(parsed.schema)} 与当前版本 ${STATE_SCHEMA} 不一致，已另存为 ${STATE_FILE}.broken 并重置`
+      return emptyState()
+    }
+    const state = emptyState()
+    state.lastRuntimeVersion = typeof parsed.lastRuntimeVersion === 'string' ? parsed.lastRuntimeVersion : null
+    state.lastBootAt = typeof parsed.lastBootAt === 'string' ? parsed.lastBootAt : null
+    state.preferredTarget = typeof parsed.preferredTarget === 'string' ? parsed.preferredTarget : null
+    state.quarantine = Array.isArray(parsed.quarantine) ? parsed.quarantine.filter(item => typeof item?.name === 'string') : []
+    state.notices = Array.isArray(parsed.notices) ? parsed.notices.slice(-NOTICE_LIMIT) : []
+    state.knownBundles = Array.isArray(parsed.knownBundles) ? parsed.knownBundles.filter(item => typeof item === 'string') : []
+    state.lastCheck = isCheckReport(parsed.lastCheck) ? parsed.lastCheck : null
+    return state
   }
 
   /** Persist the state; a failed write never breaks a running action. */
@@ -149,6 +236,7 @@ class CompatGuard {
    */
   reloadState() {
     this.state = this.loadState()
+    this.flushRecoveryNote()
   }
 
   /** Read the running DSH version from the installation's own manifest. */
@@ -365,15 +453,52 @@ class CompatGuard {
   }
 
   /**
-   * Validate and remember a manually chosen target version.
+   * Validate and remember a manually chosen target version. An absent or empty
+   * value clears the manual choice, so the running version is used again.
    * @param version - candidate version text.
    * @returns the stored target.
    */
   setTarget(version) {
-    const checked = runtimeVersionOf(String(version ?? '').trim())
+    if (version === undefined || version === null) {
+      this.state.preferredTarget = null
+      this.saveState()
+      return this.target()
+    }
+    if (typeof version !== 'string') throw new GuardError(400, 'bad-request', 'target must be a string')
+    const trimmed = version.trim()
+    if (trimmed === '') {
+      this.state.preferredTarget = null
+      this.saveState()
+      return this.target()
+    }
+    let checked
+    try {
+      checked = runtimeVersionOf(trimmed)
+    } catch (error) {
+      throw new GuardError(400, 'bad-target', messageOf(error))
+    }
     this.state.preferredTarget = checked
     this.saveState()
     return this.target()
+  }
+
+  /**
+   * Target for a mutating request: the body's version, or the current target
+   * when absent or empty. A malformed value is a request error.
+   * @param body - parsed request body.
+   * @returns a validated DSH version.
+   */
+  requestedTarget(body) {
+    const raw = body?.target
+    if (raw === undefined || raw === null) return this.target().value
+    if (typeof raw !== 'string') throw new GuardError(400, 'bad-request', 'target must be a string')
+    const trimmed = raw.trim()
+    if (trimmed === '') return this.target().value
+    try {
+      return runtimeVersionOf(trimmed)
+    } catch (error) {
+      throw new GuardError(400, 'bad-target', messageOf(error))
+    }
   }
 
   /** Detect candidate target versions from the desktop feed and the registry. */
@@ -392,7 +517,7 @@ class CompatGuard {
   quarantine(target, names) {
     return this.serialize(async () => {
       const manager = this.ctx.get('pluginManager')
-      if (manager === undefined) throw new Error('the plugin manager service is unavailable')
+      if (manager === undefined) throw new GuardError(500, 'manager-unavailable', 'the plugin manager service is unavailable')
       this.reloadState()
       const report = this.evaluate(target)
       const applied = []
@@ -441,7 +566,7 @@ class CompatGuard {
   restore(names) {
     return this.serialize(async () => {
       const manager = this.ctx.get('pluginManager')
-      if (manager === undefined) throw new Error('the plugin manager service is unavailable')
+      if (manager === undefined) throw new GuardError(500, 'manager-unavailable', 'the plugin manager service is unavailable')
       this.reloadState()
       const applied = []
       for (const name of names) {
@@ -557,34 +682,32 @@ class CompatGuard {
      * @returns at most MAX_NAMES unique strings.
      */
     const requestedNames = (body) => {
-      const list = Array.isArray(body?.names) ? body.names : []
-      const unique = new Set()
-      for (const item of list) {
-        if (typeof item !== 'string' || item === '') continue
-        unique.add(item)
-        if (unique.size >= MAX_NAMES) break
+      const list = body?.names
+      if (list === undefined || list === null) return []
+      if (!Array.isArray(list) || list.some(item => typeof item !== 'string' || item === '')) {
+        throw new GuardError(400, 'bad-request', 'names must be an array of non-empty strings')
       }
-      return [...unique]
+      return [...new Set(list)].slice(0, MAX_NAMES)
     }
     const routes = [
       { path: `${ROUTE_PREFIX}/state`, methods: ['GET'], handler: () => this.snapshot() },
       { path: `${ROUTE_PREFIX}/detect`, methods: ['POST'], handler: () => this.detect() },
       { path: `${ROUTE_PREFIX}/check`, methods: ['POST'], handler: async request => {
-        const body = await request.json()
-        this.setTarget(body?.target)
+        const body = await readJson(request)
+        this.setTarget(body.target)
         this.check(this.target().value)
         return this.snapshot()
       } },
       { path: `${ROUTE_PREFIX}/target`, methods: ['POST'], handler: async request => {
-        const body = await request.json()
-        return this.setTarget(body?.target)
+        const body = await readJson(request)
+        return this.setTarget(body.target)
       } },
       { path: `${ROUTE_PREFIX}/quarantine`, methods: ['POST'], handler: async request => {
-        const body = await request.json()
-        return this.quarantine(body?.target, requestedNames(body))
+        const body = await readJson(request)
+        return this.quarantine(this.requestedTarget(body), requestedNames(body))
       } },
       { path: `${ROUTE_PREFIX}/restore`, methods: ['POST'], handler: async request => {
-        const body = await request.json()
+        const body = await readJson(request)
         return this.restore(requestedNames(body))
       } },
     ]
@@ -599,7 +722,11 @@ class CompatGuard {
           try {
             return json(await route.handler(request))
           } catch (error) {
-            return json({ error: messageOf(error) }, 400)
+            if (error instanceof GuardError) {
+              return json({ error: error.message, code: error.code }, error.status)
+            }
+            this.ctx.logger?.warn?.(`[upgrade-guard] ${route.path} failed: ${messageOf(error)}`)
+            return json({ error: messageOf(error), code: 'internal' }, 500)
           }
         },
       }))

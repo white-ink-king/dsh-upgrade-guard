@@ -173,12 +173,24 @@ function expect(label, condition) {
   }
 }
 
-async function request(routePath, body) {
+async function dispatch(routePath, options) {
   const route = routes.get(routePath)
   if (route === undefined) throw new Error(`route not registered: ${routePath}`)
-  const response = await route.fetch(new Request(`http://127.0.0.1${routePath}`, body === undefined
-    ? { method: 'GET' }
-    : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
+  return route.fetch(new Request(`http://127.0.0.1${routePath}`, options))
+}
+
+function postJson(routePath, body) {
+  return dispatch(routePath, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  })
+}
+
+async function request(routePath, body) {
+  const response = await (body === undefined
+    ? dispatch(routePath, { method: 'GET' })
+    : postJson(routePath, body))
   return response.json()
 }
 
@@ -296,6 +308,43 @@ const remembered = JSON.parse(fs.readFileSync(statePath, 'utf8'))
 expect('the new plugin is remembered for the next boot', remembered.knownBundles.includes(lateName))
 const refreshed = await request('/api/upgrade-guard/state')
 expect('profile revision is reported so the page can spot a change', typeof refreshed.profile.revision === 'string')
+
+/* --- HTTP error contract: 400 for caller mistakes, stable codes for the page --- */
+const badJson = await postJson('/api/upgrade-guard/check', '{"target":')
+expect('malformed JSON answers 400 with code bad-json',
+  badJson.status === 400 && (await badJson.json()).code === 'bad-json')
+const badTarget = await postJson('/api/upgrade-guard/check', { target: 'not-a-version' })
+expect('invalid target answers 400 with code bad-target',
+  badTarget.status === 400 && (await badTarget.json()).code === 'bad-target')
+const badNames = await postJson('/api/upgrade-guard/quarantine', { target: '0.3.0', names: 'synthetic-strict' })
+expect('non-array names answers 400 with code bad-request',
+  badNames.status === 400 && (await badNames.json()).code === 'bad-request')
+const badNameItem = await postJson('/api/upgrade-guard/quarantine', { target: '0.3.0', names: ['ok', 7] })
+expect('a non-string name answers 400 with code bad-request',
+  badNameItem.status === 400 && (await badNameItem.json()).code === 'bad-request')
+const badTypeTarget = await postJson('/api/upgrade-guard/target', { target: 42 })
+expect('a non-string target answers 400 with code bad-request',
+  badTypeTarget.status === 400 && (await badTypeTarget.json()).code === 'bad-request')
+
+/* Empty target means the running version, exactly as the hint on the box says. */
+const emptyCheck = await request('/api/upgrade-guard/check', { target: '' })
+expect('empty target checks the running version',
+  emptyCheck.evaluation?.target === '0.2.2-rc.3' && emptyCheck.target.source === 'runtime')
+expect('empty target clears the remembered manual target',
+  JSON.parse(fs.readFileSync(statePath, 'utf8')).preferredTarget === null)
+
+/* A state file that cannot be read is backed up, never silently discarded. */
+fs.writeFileSync(statePath, '{not json')
+await request('/api/upgrade-guard/restore', { names: ['ghost'] })
+expect('corrupt state is backed up as .broken', fs.existsSync(`${statePath}.broken`))
+expect('corrupt state reset carries a notice',
+  JSON.parse(fs.readFileSync(statePath, 'utf8')).notices.some(notice => notice.message.includes('已另存为')))
+fs.writeFileSync(statePath, JSON.stringify({ schema: 99 }))
+await request('/api/upgrade-guard/restore', { names: ['ghost'] })
+expect('unknown state schema is backed up and reset',
+  JSON.parse(fs.readFileSync(statePath, 'utf8')).notices.some(notice => notice.message.includes('不一致')))
+expect('the state after recovery is usable again',
+  JSON.parse(fs.readFileSync(statePath, 'utf8')).schema === 1)
 
 for (const dispose of disposers) dispose()
 console.log(process.exitCode === 1 ? '\nFAILED' : '\nall checks passed')
